@@ -190,7 +190,8 @@ export default {
 - **页面用法**：模板 `{{ $t('index.title') }}`；`<script setup>` 内 `const { t } = useI18n()`；
   setup 之外（拦截器、工具函数）用 `import { t } from '@/locale'`。
 - **切换语言**：`import { setLocale } from '@/locale'` 调 `setLocale('en')`，内部同时更新 vue-i18n、
-  `uni.setLocale` 持久化（下次启动 `uni.getLocale` 生效）、刷新小程序 tabBar。
+  `uni.setLocale`（同步内置文案）、刷新小程序 tabBar，并把选择写入 storage（`app:cache:locale`）。
+  小程序端 `uni.setLocale` 自身不落盘，重启后语言不丢靠的是这份缓存：启动时优先读它，没有才跟随系统。
 - **小程序端兜底**：`%key%` 会在编译期按 `manifest.json` 的 `fallbackLocale` 替换（当前 `zh-Hans`），
   但不会在运行时跟随语言切换。tabBar 由 `App.onLaunch` / `App.onShow` 的 `syncNativeLocale()` 刷新，
   导航栏标题在页面 setup 调 `useLocaleNavBar('xxx.title')`（`index` / `mine` / `login` 已接入）。

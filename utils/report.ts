@@ -195,12 +195,34 @@ export function flushReportQueue() {
   flushReports()
 }
 
+/**
+ * 把未处理的 Promise 拒绝原因转成可读文本。
+ * 小程序端 uni API 调用失败时 reject 的是普通对象（如 { errMsg: 'setTabBarStyle:fail ...' }），
+ * 直接 String() 只会得到 [object Object]，因此对象按 JSON 序列化、原始值才用 String()。
+ */
+function formatRejectionReason(reason: unknown): string {
+  if (reason instanceof Error) {
+    return reason.stack || reason.message
+  }
+  // 原始值直接转字符串（JSON 会给字符串多包一层引号）
+  if (reason === null || typeof reason !== 'object') {
+    return String(reason)
+  }
+  try {
+    // JSON.stringify 对 undefined / 函数返回 undefined，此处 reason 是对象，仅做类型兜底
+    const text: string | undefined = JSON.stringify(reason)
+    return text ?? String(reason)
+  } catch {
+    // 循环引用等无法序列化的对象退回 String()
+    return String(reason)
+  }
+}
+
 /** 注册全局未捕获异常监听；App 级 onError 在 App.vue 中通过 onError 钩子捕获 */
 export function initErrorReport() {
   try {
     uni.onUnhandledRejection?.(((res: { reason?: unknown }) => {
-      const reason = res?.reason
-      const message = reason instanceof Error ? reason.stack || reason.message : String(reason)
+      const message = formatRejectionReason(res?.reason)
       reportLog({ type: 'error', message: `UnhandledRejection: ${message}` })
     }) as any)
   } catch {

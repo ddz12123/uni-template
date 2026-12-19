@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onError, onHide, onLaunch, onPageNotFound, onShow } from '@dcloudio/uni-app'
-import { syncNativeLocale } from '@/locale'
+import { restoreUniLocale, syncNativeLocale } from '@/locale'
 import { useAppStore } from '@/store/modules/app'
 import { flushReportQueue, initErrorReport, reportLog } from '@/utils/report'
 import { checkMiniProgramUpdate } from '@/utils/update'
@@ -28,7 +28,9 @@ onLaunch(() => {
   checkMiniProgramUpdate()
   // 主题初始化（读取系统主题并注册监听）
   useAppStore().initTheme()
-  // 小程序端按持久化语言兜底刷新原生 tabBar 文字（H5/App 由框架处理 %key%）
+  // 小程序端 uni.setLocale 不落盘：先把用户上次选择的语言同步回 uni 运行时，
+  // 再按当前语言兜底刷新原生 tabBar 文字（H5/App 由框架处理 %key%）
+  restoreUniLocale()
   syncNativeLocale()
 })
 

@@ -38,6 +38,9 @@ export const useAppStore = defineStore(
           backgroundColor: currentTheme.bgColor,
           backgroundColorTop: currentTheme.bgColor,
           backgroundColorBottom: currentTheme.bgColor,
+          // 失败静默：不传回调时 uni API 返回 Promise，页面未就绪等异步失败 try/catch 捕获不到，
+          // 会变成未处理的拒绝并被上报成错误
+          fail: () => {},
         })
       } catch {
         // 当前平台不支持动态背景色时忽略
@@ -59,6 +62,8 @@ export const useAppStore = defineStore(
         uni.setNavigationBarColor?.({
           frontColor: currentTheme.navTxtStyle === 'white' ? '#ffffff' : '#000000',
           backgroundColor: currentTheme.navBgColor,
+          // 异步失败静默，原因见 applyBackgroundColor
+          fail: () => {},
         })
       } catch {
         // 当前平台没有原生导航栏时忽略
@@ -70,6 +75,8 @@ export const useAppStore = defineStore(
           backgroundColor: currentTheme.tabBgColor,
           // 边框颜色同样以 theme.json 为唯一来源，与 pages.json 的 @tabBorderStyle 保持一致
           borderStyle: currentTheme.tabBorderStyle,
+          // 异步失败静默，原因见 applyBackgroundColor；该接口在非 tabBar 页面调用必然失败
+          fail: () => {},
         })
       } catch {
         // 当前平台没有 TabBar 时忽略

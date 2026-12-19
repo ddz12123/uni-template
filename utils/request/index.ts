@@ -123,11 +123,15 @@ function showLoading() {
  * loading 计数：并发请求只在全部结束后关一次。
  * 注意 `uni.hideLoading()` 是全局的，会把业务自己 `uni.showLoading()` 的 loading 一起关掉，
  * 业务自管 loading 时不要再给请求加 `loading: true`。
+ * noConflict：微信端 toast 与 loading 同层，默认 hideLoading 会把正在显示的 toast 一起关掉
+ * （并发请求里先失败的提示会被后完成的请求关掉）；开启后只关 loading，
+ * 基础库 2.22.1+ 生效，低版本忽略该参数。@dcloudio/types 把 hideLoading 声明为无参，故断言后调用。
  */
 function hideLoading() {
   loadingCount = Math.max(0, loadingCount - 1)
   if (loadingCount === 0) {
-    uni.hideLoading()
+    const hide = uni.hideLoading as (options?: { noConflict?: boolean }) => void
+    hide({ noConflict: true })
   }
 }
 
@@ -341,8 +345,21 @@ async function request<T = any>(config: RequestOptions): Promise<T> {
   const isAuthFree = custom.skipAuth === true || AUTH_FREE_PATHS.has(path)
   let retried = false
 
+  let loadingVisible = false
   if (custom.loading) {
+    loadingVisible = true
     showLoading()
+  }
+  /**
+   * 只关一次本请求的 loading。
+   * 微信端 toast 与 loading 同层，hideLoading 会把正在显示的 toast 一起关掉，
+   * 所以凡是后面要弹提示的失败路径，都必须先调它再 showToast，不能等 finally。
+   */
+  const hideRequestLoading = () => {
+    if (loadingVisible) {
+      loadingVisible = false
+      hideLoading()
+    }
   }
   try {
     while (true) {
@@ -391,6 +408,8 @@ async function request<T = any>(config: RequestOptions): Promise<T> {
           try {
             await refreshTokenOnce()
           } catch (refreshError) {
+            // 走到这里请求必然失败结束，且下面可能弹「登录已过期」：先关 loading 再提示
+            hideRequestLoading()
             // 用户已主动退出/切换账号：不提示也不跳转，直接把原请求按失败返回
             if (refreshError instanceof AuthAbortedError) {
               throw new ApiError(UNAUTHORIZED_CODE, t('request.authExpired'))
@@ -400,6 +419,9 @@ async function request<T = any>(config: RequestOptions): Promise<T> {
           }
           continue
         }
+
+        // 以下都是请求失败结束的路径，且可能弹提示：同样先关 loading 再提示
+        hideRequestLoading()
 
         if (isUnauthorized && !isAuthFree) {
           forceLogout(custom.silent === true)
@@ -413,9 +435,7 @@ async function request<T = any>(config: RequestOptions): Promise<T> {
       }
     }
   } finally {
-    if (custom.loading) {
-      hideLoading()
-    }
+    hideRequestLoading()
   }
 }
 

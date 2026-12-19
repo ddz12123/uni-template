@@ -14,6 +14,7 @@
 import { onShow } from '@dcloudio/uni-app'
 import { computed, watch } from 'vue'
 import { createI18n } from 'vue-i18n'
+import { getCache, setCache } from '@/utils/storage'
 import en from './en.json'
 import zhHans from './zh-Hans.json'
 
@@ -25,6 +26,24 @@ export const LOCALE_OPTIONS: { label: string; value: AppLocale }[] = [
   { label: '简体中文', value: 'zh-Hans' },
   { label: 'English', value: 'en' },
 ]
+
+/** 用户选择过的语言的缓存 key（经 utils/storage 落盘为 app:cache:locale） */
+const LOCALE_KEY = 'locale'
+
+function isAppLocale(value: unknown): value is AppLocale {
+  // 以 LOCALE_OPTIONS 为准，新增语言时不需要再维护一份判断
+  return LOCALE_OPTIONS.some((option) => option.value === value)
+}
+
+/**
+ * 读取用户手动选择过的语言。
+ * 小程序端 uni.setLocale 只改内存、不落盘，冷启动后 uni.getLocale() 会回到系统语言，
+ * 因此用户的选择由本模块写 storage 持久化，启动时优先于系统语言。
+ */
+function readSavedLocale(): AppLocale | null {
+  const saved = getCache<unknown>(LOCALE_KEY)
+  return isAppLocale(saved) ? saved : null
+}
 
 /**
  * pages.json tabBar.list 各项文字对应的 i18n key，顺序须与 pages.json 完全一致。
@@ -41,7 +60,8 @@ export const i18n = createI18n({
   legacy: false, // Composition 模式，配合 <script setup> 的 useI18n()
   globalInjection: true, // 模板内可直接用 $t
   flatJson: true, // 语言包是扁平点号 key，必须开启才能被正确解析
-  locale: normalizeLocale(uni.getLocale()),
+  // 用户手动切换过语言则优先用它，否则跟随系统
+  locale: readSavedLocale() ?? normalizeLocale(uni.getLocale()),
   fallbackLocale: 'zh-Hans',
   messages: { 'zh-Hans': zhHans, en },
 })
@@ -71,13 +91,26 @@ export function syncNativeLocale() {
 /**
  * 切换应用语言：
  * 1. 更新 vue-i18n locale —— 页面 $t / useI18n 文案立即响应；
- * 2. uni.setLocale 持久化 —— 下次启动 uni.getLocale 生效；
+ * 2. uni.setLocale 同步 uni 运行时（内置文案），并写入 storage 持久化 ——
+ *    小程序端 uni.setLocale 自身不落盘，下次启动靠这份缓存恢复（见 readSavedLocale / restoreUniLocale）；
  * 3. 小程序端兜底刷新原生 tabBar 文字。
  */
 export function setLocale(locale: AppLocale) {
   i18n.global.locale.value = locale
   uni.setLocale(locale)
+  setCache(LOCALE_KEY, locale)
   syncNativeLocale()
+}
+
+/**
+ * App 启动时（onLaunch）调用：把持久化的语言同步回 uni 运行时（内置文案、uni.getLocale()）。
+ * 不能提前到模块初始化：那时 getApp() 还拿不到应用实例，uni.setLocale 会直接返回 false。
+ */
+export function restoreUniLocale() {
+  const saved = readSavedLocale()
+  if (saved) {
+    uni.setLocale(saved)
+  }
 }
 
 /**

@@ -47,6 +47,8 @@ export const shareMixin = {
       uni.showShareMenu({
         withShareTicket: true,
         menus: ['shareAppMessage', 'shareTimeline'],
+        // 失败静默：不传回调时异步失败会变成未处理的拒绝并被上报成错误，try/catch 捕获不到
+        fail: () => {},
       })
     } catch {
       // 低版本基础库不支持，忽略（注册了钩子后仍可发送给朋友）
