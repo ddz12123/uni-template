@@ -22,6 +22,10 @@ const resolvedTheme = computed(() => appStore.resolvedTheme)
 <style lang="scss" scoped>
 .app-root {
   min-height: 100vh;
+  /* #ifdef H5 */
+  min-height: calc(100vh - var(--window-top) - var(--window-bottom));
+  /* #endif */
+  box-sizing: border-box;
   background-color: var(--app-bg);
   /* 正文默认色必须在覆盖层内重新声明：page 上的 color 是按「系统主题」的变量值算好再继承下来的，
      这里只重定义变量不会改变继承值，手动主题与系统主题相反时会变成深色底配深色字 */

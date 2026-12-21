@@ -22,6 +22,9 @@ export const APP_VERSION: string = manifestMeta.versionName ?? '1.0.0'
 /** 请求超时时间（ms） */
 export const REQUEST_TIMEOUT = 15000
 
+/** 文件上传超时时间（ms） */
+export const UPLOAD_TIMEOUT = 60000
+
 /** 刷新 token 接口（按你们的接口约定修改） */
 export const REFRESH_TOKEN_URL = '/auth/refresh-token'
 

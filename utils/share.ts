@@ -1,4 +1,4 @@
-import { APP_NAME } from '@/config'
+import { APP_NAME, LOGIN_PATH } from '@/config'
 
 /**
  * 全局分享（mixin 方案）：main.ts 里 `app.mixin(shareMixin)` 一次接入，所有页面生效，
@@ -18,15 +18,19 @@ function getCurrentShareTarget(): { path: string; query: string } {
   try {
     const pages = getCurrentPages()
     const current = (pages[pages.length - 1] as any) ?? {}
-    const route: string = current.route ?? ''
-    if (!route) {
+    const route: string = typeof current.route === 'string' ? current.route : ''
+    const normalizedRoute = route.replace(/^\/+/, '')
+    const fullRoute = normalizedRoute ? `/${normalizedRoute}` : ''
+    // 登录页不直接分享出去（避免携带 redirect 参数），回落到首页
+    if (!fullRoute || fullRoute === LOGIN_PATH) {
       return { path: '/pages/index/index', query: '' }
     }
     const options: Record<string, any> = current.options ?? {}
     const query = Object.entries(options)
-      .map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
       .join('&')
-    return { path: `/${route}${query ? `?${query}` : ''}`, query }
+    return { path: `${fullRoute}${query ? `?${query}` : ''}`, query }
   } catch {
     return { path: '/pages/index/index', query: '' }
   }
@@ -41,8 +45,15 @@ export const shareMixin = {
    * 每个页面 show 时开启分享菜单：微信侧 `menus`（尤其 `shareTimeline`）是页面级开关，
    * 移到 App.onLaunch 只调一次时页面栈为空，朋友圈入口不会出现，故不能上提到启动钩子。
    */
-  onShow() {
+  onShow(this: Record<string, any>) {
     // #ifdef MP-WEIXIN
+    if (
+      this.$mpType === 'app' ||
+      this.$options?.mpType === 'app' ||
+      getCurrentPages().length === 0
+    ) {
+      return
+    }
     try {
       uni.showShareMenu({
         withShareTicket: true,

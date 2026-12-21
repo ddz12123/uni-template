@@ -1,5 +1,5 @@
 /**
- * 企业级请求层（基于 uni.request，零第三方依赖）：
+ * 企业级请求层（基于 uni.request / uni.uploadFile，零第三方依赖）：
  * - 统一注入 baseURL / token / 超时
  * - 统一响应结构与错误码处理，业务侧直接拿到 data，失败抛 ApiError
  * - 401 单飞无感刷新 + 原请求重放（免登录接口不进刷新流程，避免登录报错被误判成过期）；
@@ -12,6 +12,7 @@ import {
   REQUEST_TIMEOUT,
   SUCCESS_CODE,
   UNAUTHORIZED_CODE,
+  UPLOAD_TIMEOUT,
 } from '@/config'
 import { t } from '@/locale'
 import { clearTokens, getAuthEpoch, getRefreshToken, getToken, saveTokens } from '@/utils/auth'
@@ -67,6 +68,37 @@ export interface RequestOptions {
 
 type HttpOptions = Pick<RequestOptions, 'custom' | 'header' | 'timeout'>
 
+/** 文件上传配置（复用 baseURL / token 注入 / loading / 401 刷新与统一错误处理） */
+export interface UploadOptions {
+  url: string
+  /** 要上传文件资源的路径（小程序 / App / H5 通用；H5 也可传 file） */
+  filePath?: string
+  /** H5 场景直接传 File 对象（与 filePath / files 互斥） */
+  file?: File
+  /** 文件对应的表单字段名，未传 files 时默认 'file' */
+  name?: string
+  /** 多文件上传列表（App / H5 支持，传 files 时可不传 filePath） */
+  files?: UniNamespace.UploadFileOptionFiles[]
+  /** 文件类型，仅支付宝小程序必填 */
+  fileType?: 'image' | 'video' | 'audio'
+  /** HTTP 请求中其他额外的 form data */
+  formData?: Record<string, any>
+  /** 自定义请求头（注意：勿手写 Content-Type，multipart boundary 由运行时生成） */
+  header?: Record<string, string>
+  /** 超时时间（ms），默认 UPLOAD_TIMEOUT（60000） */
+  timeout?: number
+  /** 上传进度回调 */
+  onProgress?: (res: UniNamespace.OnProgressUpdateResult) => void
+  /** 获取底层 UploadTask（用于 task.abort() 取消；401 刷新重试后会回调新 task） */
+  onTask?: (task: UniNamespace.UploadTask) => void
+  custom?: RequestCustom
+}
+
+export type UploadExtraOptions = Omit<UploadOptions, 'filePath' | 'url'>
+
+/** 请求或上传被主动取消（如 task.abort()）时抛出的 ApiError code */
+export const REQUEST_ABORTED_CODE = -2
+
 /** 业务异常：请求层抛出的错误统一归一化为此类型 */
 export class ApiError extends Error {
   code: number
@@ -80,6 +112,9 @@ export class ApiError extends Error {
 
 /** 刷新期间登录态被用户主动清除/切换：不属于“登录过期”，不提示也不跳转 */
 class AuthAbortedError extends Error {}
+
+/** 明确鉴权失效（如无 refreshToken、刷新返回 401/403 或业务错误码）：需触发强制登出 */
+class AuthExpiredError extends Error {}
 
 /** 将 path 归一化为可比较的形式，兼容 query、域名、前导/尾部斜杠。 */
 function normalizePath(url: string): string {
@@ -117,7 +152,9 @@ function extractPath(url: string): string {
 let loadingCount = 0
 function showLoading() {
   loadingCount += 1
-  uni.showLoading({ title: t('request.loading'), mask: true })
+  if (loadingCount === 1) {
+    uni.showLoading({ title: t('request.loading'), mask: true })
+  }
 }
 /**
  * loading 计数：并发请求只在全部结束后关一次。
@@ -171,6 +208,90 @@ function rawRequest(options: {
   })
 }
 
+/** 尝试把 uni.uploadFile 返回的 JSON 字符串解析为对象，普通文本/URL 原样保留 */
+function parseUploadData(data: unknown): unknown {
+  if (typeof data !== 'string') {
+    return data
+  }
+  const trimmed = data.trim()
+  if (!trimmed) {
+    return data
+  }
+  if (
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  ) {
+    try {
+      return JSON.parse(trimmed)
+    } catch {
+      return data
+    }
+  }
+  return data
+}
+
+/** 将 uni.uploadFile Promise 化（保留进度回调与 UploadTask 取消能力） */
+function rawUpload(options: Omit<UploadOptions, 'custom'>): Promise<RawResponse> {
+  return new Promise((resolve, reject) => {
+    const uploadOption: UniNamespace.UploadFileOption = {
+      url: joinURL(options.url),
+      timeout: options.timeout ?? UPLOAD_TIMEOUT,
+    }
+    if (options.filePath !== undefined) {
+      uploadOption.filePath = options.filePath
+    }
+    if (options.file !== undefined) {
+      uploadOption.file = options.file
+    }
+    if (options.files !== undefined) {
+      uploadOption.files = options.files
+      if (options.name !== undefined) {
+        uploadOption.name = options.name
+      }
+    } else {
+      uploadOption.name = options.name ?? 'file'
+    }
+    if (options.fileType !== undefined) {
+      uploadOption.fileType = options.fileType
+    }
+    if (options.formData !== undefined) {
+      uploadOption.formData = options.formData
+    }
+    if (options.header !== undefined) {
+      uploadOption.header = options.header
+    }
+    // success / fail 内联传入，确保 TS 命中返回 UploadTask 的回调重载而非 Promise 重载
+    const task = uni.uploadFile({
+      ...uploadOption,
+      success: (res) => {
+        resolve({
+          statusCode: res.statusCode,
+          data: parseUploadData(res.data),
+        })
+      },
+      fail: (err) => {
+        const message = String(err?.errMsg ?? '').toLowerCase()
+        if (message.includes('abort')) {
+          reject(new ApiError(REQUEST_ABORTED_CODE, t('request.aborted')))
+          return
+        }
+        reject(
+          new ApiError(
+            -1,
+            message.includes('timeout') ? t('request.timeout') : t('request.networkError'),
+          ),
+        )
+      },
+    })
+    if (task) {
+      if (options.onProgress) {
+        task.onProgressUpdate?.(options.onProgress)
+      }
+      options.onTask?.(task)
+    }
+  })
+}
+
 /* --------------------------- 401 处理：无感刷新 --------------------------- */
 
 let refreshPromise: Promise<void> | null = null
@@ -181,7 +302,7 @@ function refreshTokenOnce(): Promise<void> {
     const refreshToken = getRefreshToken()
     const epoch = getAuthEpoch()
     if (!refreshToken) {
-      throw new ApiError(UNAUTHORIZED_CODE, t('request.refreshFailed'))
+      throw new AuthExpiredError(t('request.refreshFailed'))
     }
     let res: RawResponse
     try {
@@ -202,16 +323,25 @@ function refreshTokenOnce(): Promise<void> {
       throw new AuthAbortedError()
     }
     const body: unknown = res.data
+    // 5xx / 408 / 429 属于临时服务端或限流故障，不清空本地令牌
+    if (res.statusCode >= 500 || res.statusCode === 408 || res.statusCode === 429) {
+      const errBody = body as ApiResponse | undefined
+      const message =
+        errBody && typeof errBody === 'object' && typeof errBody.msg === 'string' && errBody.msg
+          ? errBody.msg
+          : t('request.httpError', { code: res.statusCode })
+      throw new ApiError(res.statusCode, message)
+    }
     if (
       res.statusCode >= 400 ||
       !isApiEnvelope<{ token: string; refreshToken?: string }>(body) ||
       body.code !== SUCCESS_CODE
     ) {
-      throw new ApiError(UNAUTHORIZED_CODE, t('request.refreshFailed'))
+      throw new AuthExpiredError(t('request.refreshFailed'))
     }
     const data = body.data
     if (!data || typeof data.token !== 'string' || !data.token) {
-      throw new ApiError(UNAUTHORIZED_CODE, t('request.refreshFailed'))
+      throw new AuthExpiredError(t('request.refreshFailed'))
     }
     const nextRefreshToken =
       typeof data.refreshToken === 'string' && data.refreshToken ? data.refreshToken : refreshToken
@@ -221,7 +351,7 @@ function refreshTokenOnce(): Promise<void> {
     // 通知 user store 同步新 token（store 监听 AUTH_EVENTS.refreshed）
     uni.$emit(AUTH_EVENTS.refreshed, {
       token: data.token,
-      refreshToken: data.refreshToken,
+      refreshToken: nextRefreshToken,
     })
   })().finally(() => {
     refreshPromise = null
@@ -337,11 +467,18 @@ function forceLogout(silent = false): void {
 
 /* ------------------------------- 请求核心方法 ------------------------------ */
 
-async function request<T = any>(config: RequestOptions): Promise<T> {
-  const custom = { ...config.custom }
+async function executeWithAuth<T = any>(
+  meta: {
+    url: string
+    header?: Record<string, string>
+    custom?: RequestCustom
+  },
+  send: (header: Record<string, string>) => Promise<RawResponse>,
+): Promise<T> {
+  const custom = { ...meta.custom }
   // 绝对/相对地址统一按 path 比对白名单；白名单请求（如登录）不进刷新流程，
   // 否则登录页输错密码（后端常返回 401）会被误判成“登录过期”吞掉真实报错
-  const path = extractPath(config.url)
+  const path = extractPath(meta.url)
   const isAuthFree = custom.skipAuth === true || AUTH_FREE_PATHS.has(path)
   let retried = false
 
@@ -364,20 +501,17 @@ async function request<T = any>(config: RequestOptions): Promise<T> {
   try {
     while (true) {
       try {
-        // token 注入
-        const header = { ...config.header }
+        // token 注入（调用方已显式传入 Authorization 时不覆盖）
+        const header = { ...meta.header }
+        const hasAuthHeader = Object.keys(header).some(
+          (key) => key.toLowerCase() === 'authorization',
+        )
         const token = getToken()
-        if (token && !isAuthFree) {
+        if (token && !isAuthFree && !hasAuthHeader) {
           header.Authorization = `Bearer ${token}`
         }
 
-        const res = await rawRequest({
-          url: config.url,
-          method: config.method,
-          data: config.data,
-          header,
-          timeout: config.timeout,
-        })
+        const res = await send(header)
 
         // HTTP 层错误
         if (res.statusCode >= 400) {
@@ -408,14 +542,21 @@ async function request<T = any>(config: RequestOptions): Promise<T> {
           try {
             await refreshTokenOnce()
           } catch (refreshError) {
-            // 走到这里请求必然失败结束，且下面可能弹「登录已过期」：先关 loading 再提示
+            // 走到这里请求必然失败结束，且下面可能弹提示：先关 loading 再提示
             hideRequestLoading()
             // 用户已主动退出/切换账号：不提示也不跳转，直接把原请求按失败返回
             if (refreshError instanceof AuthAbortedError) {
               throw new ApiError(UNAUTHORIZED_CODE, t('request.authExpired'))
             }
-            forceLogout(custom.silent === true)
-            throw new ApiError(UNAUTHORIZED_CODE, t('request.authExpired'))
+            // 仅在明确鉴权失效时清理登录态并跳转；网络抖动或服务端 5xx 保留本地令牌并透传错误
+            if (refreshError instanceof AuthExpiredError) {
+              forceLogout(custom.silent === true)
+              throw new ApiError(UNAUTHORIZED_CODE, t('request.authExpired'))
+            }
+            if (!custom.silent && refreshError instanceof ApiError) {
+              uni.showToast({ title: refreshError.message, icon: 'none' })
+            }
+            throw refreshError
           }
           continue
         }
@@ -428,7 +569,7 @@ async function request<T = any>(config: RequestOptions): Promise<T> {
           throw new ApiError(UNAUTHORIZED_CODE, t('request.authExpired'))
         }
 
-        if (!custom.silent && error instanceof ApiError) {
+        if (!custom.silent && error instanceof ApiError && error.code !== REQUEST_ABORTED_CODE) {
           uni.showToast({ title: error.message, icon: 'none' })
         }
         throw error
@@ -437,6 +578,46 @@ async function request<T = any>(config: RequestOptions): Promise<T> {
   } finally {
     hideRequestLoading()
   }
+}
+
+function request<T = any>(config: RequestOptions): Promise<T> {
+  return executeWithAuth<T>(config, (header) =>
+    rawRequest({
+      url: config.url,
+      method: config.method,
+      data: config.data,
+      header,
+      timeout: config.timeout,
+    }),
+  )
+}
+
+function upload<T = any>(options: UploadOptions): Promise<T>
+function upload<T = any>(url: string, filePath: string, options?: UploadExtraOptions): Promise<T>
+function upload<T = any>(
+  urlOrOptions: string | UploadOptions,
+  filePath?: string,
+  options?: UploadExtraOptions,
+): Promise<T> {
+  const config: UploadOptions =
+    typeof urlOrOptions === 'string' ? { ...options, url: urlOrOptions, filePath } : urlOrOptions
+  return executeWithAuth<T>(
+    { url: config.url, header: config.header, custom: config.custom },
+    (header) =>
+      rawUpload({
+        url: config.url,
+        filePath: config.filePath,
+        file: config.file,
+        name: config.name,
+        files: config.files,
+        fileType: config.fileType,
+        formData: config.formData,
+        header,
+        timeout: config.timeout,
+        onProgress: config.onProgress,
+        onTask: config.onTask,
+      }),
+  )
 }
 
 /** 类型化请求入口：直接返回业务 data，失败抛出 ApiError（错误 toast 已统一处理） */
@@ -454,4 +635,5 @@ export const http = {
   delete<T = any>(url: string, params?: Record<string, any>, options?: HttpOptions) {
     return request<T>({ url, method: 'DELETE', data: params, ...options })
   },
+  upload,
 }

@@ -22,7 +22,7 @@ HBuilderX 5.26 的 `uniapp-cli-vite` 编译器内置 Vue 3.4.21、Pinia 2.1.7、
 | `vue`                         | `3.4.21`（devDependency） | 仅用于 vue-tsc / 编辑器类型；运行时由 HBuilderX 内置  |
 | `@vueuse/core`                | `11.3.0`                  | 12.0.0 起要求 Vue `^3.5.13`，与内置 3.4.21 不兼容     |
 | `pinia-plugin-persistedstate` | `4.1.0`                   | 4.2 要求 Pinia >=2.3，4.3+ 要求 Pinia 3；内置是 2.1.7 |
-| `vue-tsc`                     | `2.2.12`                  | 与 TS 5.4 / Vue 3.4 兼容，用于检查 `.vue`             |
+| `vue-tsc`                     | `~3.4.3`                  | 与 TS 5.9 / Vue 3.4 兼容，用于检查 `.vue`             |
 
 升级 HBuilderX 后先确认它的内置 Vue/Pinia 版本，再同步调整这里；不要单独把 `@vueuse/core` 升到 12+、把持久化插件升到 4.2+。
 
@@ -53,6 +53,10 @@ import { http } from '@/utils/request'
 const data = await http.get<UserInfo>('/user/info', { id: 1 })
 await http.post('/demo/form', data, { custom: { loading: true } }) // 请求级选项：loading / silent / skipAuth
 await http.get('/public/config', undefined, { custom: { skipAuth: true } }) // 公开接口
+await http.upload<{ url: string }>('/file/upload', tempFilePath, {
+  formData: { scene: 'avatar' },
+  onProgress: (res) => console.log(res.progress),
+}) // 也支持对象形式 http.upload({ url, filePath | file | files, onTask })
 ```
 
 直接返回业务 data，失败抛 `ApiError` 并统一弹 toast（`silent: true` 关闭）。
@@ -62,7 +66,8 @@ token 自动注入（`/auth/login` 与刷新接口免带）；公开接口可用
 401 自动单飞刷新 token 并重放原请求，
 刷新失败清登录态并 `reLaunch` 到登录页（已在登录页不再跳转，登录成功后按 `redirect` 回跳）。
 并发 401 只提示、只跳转一次；刷新期间用户主动退出或切换账号会丢弃本次刷新结果。
-接口约定改 `config/index.ts` 的 `SUCCESS_CODE` / `REFRESH_TOKEN_URL`，响应结构改 `utils/request/index.ts` 的 `isApiEnvelope`。
+接口约定改 `config/index.ts` 的 `SUCCESS_CODE` / `REFRESH_TOKEN_URL` / `UPLOAD_TIMEOUT`，响应结构改 `utils/request/index.ts` 的 `isApiEnvelope`。
+`http.upload` 复用 `baseURL`、token 注入、loading 计数、JSON 响应解析、401 刷新重放与 `UPLOAD_TIMEOUT`（60s），支持 `onProgress` 进度回调与 `onTask`（用于 `task.abort()` 取消，主动取消抛 `ApiError(REQUEST_ABORTED_CODE, ...)` 且不弹错误 toast）。
 
 ### 登录页与登录态
 
@@ -117,7 +122,7 @@ export default {
   `@navBgColor` 会被当成非法颜色值）。改完重新编译，以 `unpackage/dist/.../app.json` 里能看到
   `"darkmode": true` 为准
 - 组件库暗黑由 `AppProvider` 的 `wd-config-provider` 联动；调用 `useAppStore().setTheme()` 时会同步原生导航栏、tabBar
-  和窗口背景色（`setBackgroundColor`），页面显示时也会再同步一次背景，手动主题与系统主题相反时下拉/回弹区域不会露系统底色
+  和窗口背景色（`setBackgroundColor`），页面显示时也会再同步一次原生导航栏、tabBar 和窗口背景色，手动主题与系统主题相反时下拉/回弹区域不会露系统底色
 - H5 额外同步 `document` 背景色；小程序和 App 的窗口背景由 `uni.setBackgroundColor` 设置
 
 ### 小程序启动优化
@@ -190,7 +195,7 @@ export default {
 - **页面用法**：模板 `{{ $t('index.title') }}`；`<script setup>` 内 `const { t } = useI18n()`；
   setup 之外（拦截器、工具函数）用 `import { t } from '@/locale'`。
 - **切换语言**：`import { setLocale } from '@/locale'` 调 `setLocale('en')`，内部同时更新 vue-i18n、
-  `uni.setLocale`（同步内置文案）、刷新小程序 tabBar，并把选择写入 storage（`app:cache:locale`）。
+  Wot UI（`@wot-ui/ui`）组件内置语言包、`uni.setLocale`（同步内置文案）、刷新小程序 tabBar，并把选择写入 storage（`app:cache:locale`）。
   小程序端 `uni.setLocale` 自身不落盘，重启后语言不丢靠的是这份缓存：启动时优先读它，没有才跟随系统。
 - **小程序端兜底**：`%key%` 会在编译期按 `manifest.json` 的 `fallbackLocale` 替换（当前 `zh-Hans`），
   但不会在运行时跟随语言切换。tabBar 由 `App.onLaunch` / `App.onShow` 的 `syncNativeLocale()` 刷新，
@@ -211,6 +216,7 @@ export default {
   - `npm run format` Prettier 排版，`npm run format:check` 只校验不改动（可用于 CI）
   - `npm run typecheck` 使用 `vue-tsc --noEmit`，会同时检查 `.ts` 和 `.vue` 的 script/template；
     `pinia` / `vue-i18n` 仍由 `types/builtin-modules.d.ts` 声明为 any，故 store / i18n API 的推导精度有限
+  - `npm run check` 一键执行 `typecheck` + `lint` + `format:check`（适合 CI / 发版前校验）
   - `npm run sync:cdn:dev` / `npm run sync:cdn:prod` 按环境同步 `$cdn`（见「静态资源与 CDN」）
 
 ## 新页面约定

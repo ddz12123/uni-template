@@ -3,8 +3,8 @@ import { APP_VERSION } from '@/config'
 /**
  * 错误与日志上报：
  * - 开发环境 console 打印，生产包关闭（避免日志泄露与性能损耗），上报始终发送
- * - 网络发送带节流：相同错误（类型+页面+信息）合并，同批次最多 20 条、队列最多 200 条，
- *   防止错误风暴刷屏；上报延迟 ≤3 秒，后台行为不阻塞业务
+ * - 网络发送带节流与并发上限：相同错误（类型+页面+信息）合并，同批次最多 20 条、队列最多 200 条、
+ *   同时在途最多 2 个请求（避免占满微信小程序 10 并发上限影响业务请求）；上报延迟 ≤3 秒，后台行为不阻塞业务
  * - 发送失败按 3s/6s 指数退避重试，最多发送 3 次；4xx（408/429 除外）视为配置或鉴权错误直接丢弃，
  *   避免上报地址配错时在前后台无限循环请求
  * - 直连 uni.request，不走业务请求层，避免互相依赖
@@ -57,6 +57,8 @@ const MAX_FLUSH_DELAY_MS = 30000
 const MAX_ATTEMPTS = 3
 const MAX_PER_FLUSH = 20
 const MAX_QUEUE = 200
+/** 同时在途上报请求上限：微信小程序全局 wx.request 并发上限为 10，避免挤占业务请求 */
+const MAX_CONCURRENT_REQUESTS = 2
 
 interface PendingReport {
   entry: ReportPayload
@@ -67,7 +69,10 @@ interface PendingReport {
 }
 
 const pendingReports = new Map<string, PendingReport>()
+const sendQueue: PendingReport[] = []
+let inFlightCount = 0
 let droppedCount = 0
+let droppedInFlight = false
 let flushTimer: ReturnType<typeof setTimeout> | undefined
 let flushDueAt = 0
 
@@ -137,49 +142,82 @@ function handleSendFailure(
   enqueueReport(entry, count, nextAttempts, delay)
 }
 
+function pumpSendQueue(url: string) {
+  while (inFlightCount < MAX_CONCURRENT_REQUESTS && sendQueue.length > 0) {
+    const item = sendQueue.shift()!
+    inFlightCount += 1
+    const droppedForItem = !droppedInFlight && droppedCount > 0 ? droppedCount : 0
+    if (droppedForItem > 0) {
+      droppedInFlight = true
+    }
+    const payload: ReportPayload = { ...item.entry }
+    if (item.count > 1) {
+      payload.extra = { ...(payload.extra ?? {}), repeatCount: item.count }
+    }
+    if (droppedForItem > 0) {
+      payload.extra = { ...(payload.extra ?? {}), dropped: droppedForItem }
+    }
+    try {
+      uni.request({
+        url,
+        method: 'POST',
+        data: payload,
+        success: (response) => {
+          if (droppedForItem > 0) {
+            droppedInFlight = false
+          }
+          const statusCode = response?.statusCode ?? 0
+          if (statusCode >= 400) {
+            handleSendFailure(item.entry, item.count, item.attempts, statusCode)
+            return
+          }
+          if (droppedForItem > 0) {
+            droppedCount = Math.max(0, droppedCount - droppedForItem)
+          }
+        },
+        fail: () => {
+          if (droppedForItem > 0) {
+            droppedInFlight = false
+          }
+          // 网络失败可能是临时抖动，按退避策略重试，超过上限后丢弃。
+          handleSendFailure(item.entry, item.count, item.attempts)
+        },
+        complete: () => {
+          inFlightCount = Math.max(0, inFlightCount - 1)
+          pumpSendQueue(url)
+          if (sendQueue.length === 0 && pendingReports.size > 0) {
+            scheduleFlush()
+          }
+        },
+      })
+    } catch {
+      if (droppedForItem > 0) {
+        droppedInFlight = false
+      }
+      inFlightCount = Math.max(0, inFlightCount - 1)
+      handleSendFailure(item.entry, item.count, item.attempts)
+    }
+  }
+}
+
 function flushReports() {
   const url = import.meta.env.VITE_REPORT_URL
   if (!url) {
     pendingReports.clear()
+    sendQueue.length = 0
     droppedCount = 0
+    droppedInFlight = false
     return
   }
-  if (pendingReports.size === 0) {
-    return
-  }
-  const batch = [...pendingReports.entries()].slice(0, MAX_PER_FLUSH)
-  for (const [key] of batch) {
-    pendingReports.delete(key)
-  }
-  const droppedForBatch = droppedCount
-  batch.forEach(([, { entry, count, attempts }], index) => {
-    const payload: ReportPayload = { ...entry }
-    if (count > 1) {
-      payload.extra = { ...(payload.extra ?? {}), repeatCount: count }
+  const available = Math.max(0, MAX_PER_FLUSH - sendQueue.length)
+  if (available > 0 && pendingReports.size > 0) {
+    const batch = [...pendingReports.entries()].slice(0, available)
+    for (const [key, item] of batch) {
+      pendingReports.delete(key)
+      sendQueue.push(item)
     }
-    if (index === 0 && droppedForBatch > 0) {
-      payload.extra = { ...(payload.extra ?? {}), dropped: droppedForBatch }
-    }
-    uni.request({
-      url,
-      method: 'POST',
-      data: payload,
-      success: (response) => {
-        const statusCode = response?.statusCode ?? 0
-        if (statusCode >= 400) {
-          handleSendFailure(entry, count, attempts, statusCode)
-          return
-        }
-        if (index === 0 && droppedForBatch > 0) {
-          droppedCount = Math.max(0, droppedCount - droppedForBatch)
-        }
-      },
-      fail: () => {
-        // 网络失败可能是临时抖动，按退避策略重试，超过上限后丢弃。
-        handleSendFailure(entry, count, attempts)
-      },
-    })
-  })
+  }
+  pumpSendQueue(url)
   if (pendingReports.size > 0) {
     scheduleFlush()
   }

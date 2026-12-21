@@ -26,6 +26,9 @@ export default antfu(
       'manifest.json',
       // 编译器配置（键序由 tsc 语义决定，不受代码风格约束）
       'tsconfig.json',
+      // 三方 skill 资源（与 .prettierignore 保持一致）
+      '.agents/**',
+      'skills-lock.json',
     ],
   },
   {

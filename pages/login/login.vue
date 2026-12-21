@@ -22,7 +22,11 @@ useLocaleNavBar('login.title')
 <style lang="scss" scoped>
 .page {
   min-height: 100vh;
+  /* #ifdef H5 */
+  min-height: calc(100vh - var(--window-top) - var(--window-bottom));
+  /* #endif */
   padding: 24rpx;
+  box-sizing: border-box;
 }
 
 .placeholder {

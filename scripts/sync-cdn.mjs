@@ -39,17 +39,34 @@ if (!/^[a-z0-9][a-z0-9-]*$/i.test(mode)) {
   process.exit(1)
 }
 
-/** 读取指定 env 文件中的 key（容忍 `KEY = 'value'` 的空格与引号写法） */
+/** 解析 env 行值：支持单/双引号包裹（忽略闭合引号后的行尾 # 注释），未加引号时剥离行尾 # 注释 */
+function parseEnvValue(raw) {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return ''
+  }
+  if (trimmed.startsWith("'") || trimmed.startsWith('"')) {
+    const quote = trimmed[0]
+    const endIndex = trimmed.indexOf(quote, 1)
+    if (endIndex !== -1) {
+      return trimmed.slice(1, endIndex).trim()
+    }
+    return trimmed.slice(1).trim()
+  }
+  return trimmed.replace(/\s+#.*$/, '').trim()
+}
+
+/** 读取指定 env 文件中的 key（容忍 `KEY = 'value'` 的空格、引号与行尾注释写法） */
 function readEnvKey(file, key) {
   if (!existsSync(file)) {
     return null
   }
   const text = readFileSync(file, 'utf8')
-  const matched = text.match(new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`, 'm'))
+  const matched = text.match(new RegExp(`^\\s*${key}\\s*=(.*)$`, 'm'))
   if (!matched) {
     return null
   }
-  return matched[1].replace(/^['"]|['"]$/g, '').trim()
+  return parseEnvValue(matched[1])
 }
 
 const envCandidates = [`.env.${mode}.local`, `.env.${mode}`, '.env.local', '.env']
@@ -100,17 +117,23 @@ function normalizeValue(input) {
 }
 
 const cdnValue = normalizeValue(value)
+if (/['"\r\n]/.test(cdnValue)) {
+  console.error(`[sync:cdn] VITE_PUBLIC_PATH 含非法字符：${cdnValue}`)
+  process.exit(1)
+}
 const scss = readFileSync(scssFile, 'utf8')
-const markerRE = /\/\* cdn-start \*\/[\s\S]*?\/\* cdn-end \*\//
+const blockRE = /(\/\* cdn-start \*\/\r?\n)([\s\S]*?)(\r?\n\/\* cdn-end \*\/)/
 
-if (!markerRE.test(scss)) {
-  console.error('[sync:cdn] uni.scss 中未找到 cdn-start / cdn-end 标记，请检查文件是否被改动')
+if (!blockRE.test(scss)) {
+  console.error(
+    '[sync:cdn] uni.scss 中未找到完整的 cdn-start / cdn-end 标记块，请检查文件是否被改动',
+  )
   process.exit(1)
 }
 
 const next = scss.replace(
-  /(\/\* cdn-start \*\/\r?\n)\$cdn:.*?;(\r?\n\/\* cdn-end \*\/)/s,
-  (_matched, start, end) => `${start}$cdn: '${cdnValue}';${end}`,
+  blockRE,
+  (_matched, start, _body, end) => `${start}$cdn: '${cdnValue}';${end}`,
 )
 
 writeFileSync(scssFile, next)

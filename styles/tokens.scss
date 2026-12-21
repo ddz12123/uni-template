@@ -6,7 +6,7 @@
  */
 
 page {
-  --app-primary: #4d80f0;
+  --app-primary: var(--wot-primary-6, #1c64fd);
   --app-danger: #e2231a;
 
   --app-bg: #f5f6f9;
@@ -20,8 +20,8 @@ page {
 }
 
 @mixin app-dark-vars {
-  /* 与 theme.json 的 dark.tabSelectedColor 保持一致 */
-  --app-primary: #7da3ff;
+  /* 与 Wot UI 深色 --wot-primary-6 及 theme.json 的 dark.tabSelectedColor 保持一致 */
+  --app-primary: var(--wot-primary-6, #4480ff);
 
   --app-bg: #111214;
   --app-bg-card: #1d1e22;
@@ -37,6 +37,8 @@ page {
 @media (prefers-color-scheme: dark) {
   page {
     @include app-dark-vars;
+    /* page 本身不带 .wot-theme-dark，--wot-primary-6 仍为亮色，需直接取深色蓝 */
+    --app-primary: var(--wot-blue-5, #4480ff);
   }
 }
 
@@ -46,7 +48,7 @@ page {
 }
 
 .app-theme-light {
-  --app-primary: #4d80f0;
+  --app-primary: var(--wot-primary-6, #1c64fd);
   --app-bg: #f5f6f9;
   --app-bg-card: #fff;
 

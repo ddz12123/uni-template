@@ -3,12 +3,12 @@
  * 小程序可用性说明：这里只用 shared 层（无 DOM 依赖）的函数，
  * 需要 window / document 的 core 函数不要引进来。
  */
-import { useDateFormat, useDebounceFn, useThrottleFn } from '@vueuse/core'
+import { useDebounceFn, useThrottleFn, formatDate as vueUseFormatDate } from '@vueuse/core'
 
 /**
  * 日期格式化（模板占位符：YYYY MM DD HH mm ss）。
  * 注意：iOS 的 JavaScriptCore 不支持 'YYYY-MM-DD HH:mm:ss' 直接解析，
- * 先归一化再交给 useDateFormat；非法输入返回 ''。
+ * 先归一化再交给 @vueuse/core 的纯函数 formatDate（不创建响应式 computed）；非法输入返回 ''。
  */
 export function formatDate(
   input: string | number | Date = Date.now(),
@@ -25,12 +25,12 @@ export function formatDate(
   if (Number.isNaN(date.getTime())) {
     return ''
   }
-  return useDateFormat(date, template).value
+  return vueUseFormatDate(date, template)
 }
 
 /**
  * 防抖：最后一次触发后 wait 毫秒执行。
- * 附带 `cancel()` / `flush()` / `isPending`（见 @vueuse/core useDebounceFn）。
+ * 基于 @vueuse/core useDebounceFn，返回防抖后的 PromisifyFn。
  */
 export function debounce<T extends (...args: any[]) => any>(fn: T, wait = 300) {
   return useDebounceFn(fn, wait)

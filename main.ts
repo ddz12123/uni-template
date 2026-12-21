@@ -16,10 +16,20 @@ export function createApp() {
   }
   // 全局分享：所有页面默认可发送给朋友 / 分享到朋友圈，定制见 utils/share.ts
   app.mixin(shareMixin)
-  // 每次页面显示时同步原生窗口背景色：手动主题与系统主题相反时，新页面的背景也要跟随手动主题
+  // 每次页面显示时同步原生主题（导航栏、TabBar、窗口背景色）：
+  // 1. 小程序 setNavigationBarColor 是页面级的，手动主题与系统主题相反时新页面需同步；
+  // 2. 在非 TabBar 页切换主题时 setTabBarStyle 会失败，返回 TabBar 页时靠这里补同步。
   app.mixin({
-    onShow() {
-      useAppStore(pinia).applyBackgroundColor()
+    onShow(this: Record<string, any>) {
+      if (
+        this.$mpType === 'app' ||
+        this.$options?.mpType === 'app' ||
+        this.$?.type === App ||
+        this.$options === App
+      ) {
+        return
+      }
+      useAppStore(pinia).applyNativeTheme()
     },
   })
   app.use(pinia)

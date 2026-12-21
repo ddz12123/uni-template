@@ -15,7 +15,8 @@ onError((message: string) => {
 onPageNotFound((res?: Record<string, any>) => {
   reportLog({ type: 'error', message: `PageNotFound: ${JSON.stringify(res ?? {})}` })
   const target = '/pages/index/index'
-  const badPath = typeof res?.path === 'string' ? `/${res.path}` : ''
+  const normalizedPath = typeof res?.path === 'string' ? res.path.replace(/^\/+/, '') : ''
+  const badPath = normalizedPath ? `/${normalizedPath}` : ''
   if (badPath && badPath !== target) {
     uni.reLaunch({ url: target })
   }

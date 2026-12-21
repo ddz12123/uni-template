@@ -10,8 +10,12 @@
  * 2. pages.json 的原生导航栏标题 / tabBar 文字 —— 用 %index.title% 占位读同一批 json。
  *    小程序端会在编译期按 manifest 的 fallbackLocale 替换；运行时切换语言时，
  *    再由 syncNativeLocale / useLocaleNavBar 通过 API 兜底。
+ * 3. 组件库（@wot-ui/ui）内置文案 —— 初始化与 setLocale 时经 Locale.use 同步切换。
  */
 import { onShow } from '@dcloudio/uni-app'
+import { Locale as WotLocale } from '@wot-ui/ui'
+import wotEnUS from '@wot-ui/ui/locale/lang/en-US'
+import wotZhCN from '@wot-ui/ui/locale/lang/zh-CN'
 import { computed, watch } from 'vue'
 import { createI18n } from 'vue-i18n'
 import { getCache, setCache } from '@/utils/storage'
@@ -26,6 +30,17 @@ export const LOCALE_OPTIONS: { label: string; value: AppLocale }[] = [
   { label: '简体中文', value: 'zh-Hans' },
   { label: 'English', value: 'en' },
 ]
+
+const WOT_LOCALE_MAP: Record<AppLocale, { lang: string; messages: Record<string, any> }> = {
+  'zh-Hans': { lang: 'zh-CN', messages: wotZhCN },
+  en: { lang: 'en-US', messages: wotEnUS },
+}
+
+/** 同步 Wot UI 组件库内置语言包（Calendar / Picker / Dialog 默认按钮 / Loadmore 等） */
+function syncWotLocale(locale: AppLocale) {
+  const target = WOT_LOCALE_MAP[locale]
+  WotLocale.use(target.lang, target.messages)
+}
 
 /** 用户选择过的语言的缓存 key（经 utils/storage 落盘为 app:cache:locale） */
 const LOCALE_KEY = 'locale'
@@ -56,15 +71,19 @@ function normalizeLocale(locale?: string): AppLocale {
   return locale && locale.toLowerCase().startsWith('en') ? 'en' : 'zh-Hans'
 }
 
+const initialLocale: AppLocale = readSavedLocale() ?? normalizeLocale(uni.getLocale())
+
 export const i18n = createI18n({
   legacy: false, // Composition 模式，配合 <script setup> 的 useI18n()
   globalInjection: true, // 模板内可直接用 $t
   flatJson: true, // 语言包是扁平点号 key，必须开启才能被正确解析
   // 用户手动切换过语言则优先用它，否则跟随系统
-  locale: readSavedLocale() ?? normalizeLocale(uni.getLocale()),
+  locale: initialLocale,
   fallbackLocale: 'zh-Hans',
   messages: { 'zh-Hans': zhHans, en },
 })
+
+syncWotLocale(initialLocale)
 
 /** 供 setup 之外（请求拦截器、工具函数等）使用的翻译函数 */
 export function t(key: string, named?: Record<string, unknown>): string {
@@ -91,12 +110,14 @@ export function syncNativeLocale() {
 /**
  * 切换应用语言：
  * 1. 更新 vue-i18n locale —— 页面 $t / useI18n 文案立即响应；
- * 2. uni.setLocale 同步 uni 运行时（内置文案），并写入 storage 持久化 ——
+ * 2. 同步 Wot UI 组件库内置语言包（Locale.use）；
+ * 3. uni.setLocale 同步 uni 运行时（内置文案），并写入 storage 持久化 ——
  *    小程序端 uni.setLocale 自身不落盘，下次启动靠这份缓存恢复（见 readSavedLocale / restoreUniLocale）；
- * 3. 小程序端兜底刷新原生 tabBar 文字。
+ * 4. 小程序端兜底刷新原生 tabBar 文字。
  */
 export function setLocale(locale: AppLocale) {
   i18n.global.locale.value = locale
+  syncWotLocale(locale)
   uni.setLocale(locale)
   setCache(LOCALE_KEY, locale)
   syncNativeLocale()
