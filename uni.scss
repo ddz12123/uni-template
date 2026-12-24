@@ -1,19 +1,16 @@
 /**
- * uni-app 官方内置样式变量 + 本模板品牌扩展。
- * HBuilderX 会将本文件自动注入每个页面的 scss 编译单元：
- * - 保留官方 $uni-* 变量，保证插件市场 uni_modules 插件开箱兼容；
- * - 新增 $app-* 品牌变量供业务样式使用（编译期常量，勿在此写选择器）；
- * - 运行时可切换的主题变量（CSS Variables）见 styles/tokens.scss。
+ * uni-app 官方样式变量 + 项目扩展。
+ * HBuilderX 会把它原样注入每个页面的 SCSS 编译单元：
+ * - $uni-* 保留官方变量，兼容插件市场插件
+ * - $app-* 是编译期常量，别在这里写选择器
+ * - 运行时可切换的主题变量（CSS Variables）在 styles/tokens.scss
  */
 
 /* ===================== 静态资源 CDN 前缀 ===================== */
 
 /**
- * $cdn 由 `npm run sync:cdn:dev` / `npm run sync:cdn:prod` 按 .env.<mode>
- * 自动写入标记之间，勿手改。
- *
- * 注意：HBuilderX 会把本文件内容原样注入每个页面的 SCSS 编译单元，
- * 因此这里不能使用相对路径 @use 引入其他 scss 文件——路径会按页面目录解析。
+ * $cdn 由 npm run sync:cdn:dev / sync:cdn:prod 按 .env.<mode> 写进下面标记之间，别手改。
+ * 这里不能用相对路径 @use 别的文件，HBuilderX 会按页面目录解析。
  */
 /* cdn-start */
 $cdn: '/static';
@@ -49,7 +46,7 @@ $uni-border-radius-circle: 50%;
 
 /* ===================== 本模板品牌扩展 ===================== */
 
-/* 品牌色（与 Wot UI 默认 --wot-primary-6 / theme.json / tokens.scss 保持一致） */
+/* 品牌色，和 Wot UI --wot-primary-6 / theme.json / tokens.scss 保持一致 */
 $app-brand: #1c64fd;
 $app-brand-dark: #4480ff;
 $app-danger: #e2231a;
@@ -66,9 +63,8 @@ $app-page-padding: 24rpx;
 /* ===================== 静态资源（CDN）===================== */
 
 /**
- * 只统一维护公共前缀 $cdn（定义在本文件顶部，值由 `npm run sync:cdn:dev` /
- * `npm run sync:cdn:prod` 从对应 .env.<mode> 的 VITE_PUBLIC_PATH 同步）。
- * 具体资源路径由各页面自己拼接，不在此集中枚举，例：
+ * 资源前缀只维护 $cdn（值从 .env.<mode> 的 VITE_PUBLIC_PATH 同步过来），
+ * 具体路径各页面自己拼，例：
  *   background-image: url($cdn + '/images/login/login-bg.png');
- * ts / 模板侧的等价方法见 utils/static.ts 的 resolveStatic(path)。
+ * ts / 模板里用 utils/static.ts 的 resolveStatic(path)。
  */

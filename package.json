@@ -3,19 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "description": "企业级开箱即用的 uni-app HBuilderX 模板（Vue3 + TS + Pinia + Wot UI v2）",
-  "engines": {
-    "node": ">=22.22.1"
-  },
   "scripts": {
     "sync:cdn": "node scripts/sync-cdn.mjs",
     "sync:cdn:dev": "node scripts/sync-cdn.mjs development",
     "sync:cdn:prod": "node scripts/sync-cdn.mjs production",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "vue-tsc --noEmit",
-    "check": "npm run typecheck && npm run lint && npm run format:check",
     "prepare": "husky"
   },
   "dependencies": {
@@ -24,15 +17,10 @@
     "pinia-plugin-persistedstate": "4.1.0"
   },
   "devDependencies": {
-    "@antfu/eslint-config": "^9.5.1",
-    "@dcloudio/types": "^3.4.32",
-    "eslint": "^10.17.0",
+    "@dcloudio/types": "^3.4.28",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.1",
-    "prettier": "^3.10.3",
-    "typescript": "~5.9.3",
-    "vue": "3.4.21",
-    "vue-tsc": "~3.4.3"
+    "prettier": "^3.10.3"
   },
   "lint-staged": {
     "*": "prettier --write --ignore-unknown"

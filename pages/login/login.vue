@@ -2,7 +2,7 @@
 import AppProvider from '@/components/AppProvider.vue'
 import { useLocaleNavBar } from '@/locale'
 
-// 小程序端 %login.title% 只在编译期替换，运行时切换语言不会自动更新，用 useLocaleNavBar 兜底
+// 小程序 %login.title% 只在编译期替换，运行时切语言不会自动更新，这里补一下
 useLocaleNavBar('login.title')
 </script>
 

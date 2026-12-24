@@ -1,13 +1,13 @@
 /**
- * 媒体资源 import 垫片：仅为 `import logo from '@/static/logo.png'` 这类写法提供类型。
- *
- * 注意：业务资源不要用 import（会被打进小程序包，切 CDN 后失效），
- * 统一用 utils/static.ts 的 resolveStatic(path) 按 URL 引用；
- * import 只用于必须随包的资源（如 tabBar 图标）。
- *
- * .vue 文件由 vue-tsc 直接解析，不要再声明 `declare module '*.vue'`，
- * 否则 SFC 的 props / 模板类型会被通用组件声明覆盖。
+ * 资源 import 的类型声明（图片 / 音视频 / .vue）。
+ * 业务资源别用 import（会被打进小程序包，切 CDN 后也失效），一律用 utils/static.ts 的 resolveStatic(path)；
+ * 只有必须随包的资源（如 tabBar 图标）才 import。
  */
+declare module '*.vue' {
+  const component: any
+  export default component
+}
+
 declare module '*.png' {
   const src: string
   export default src

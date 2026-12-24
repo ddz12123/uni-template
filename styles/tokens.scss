@@ -1,8 +1,8 @@
-/* 设计令牌（Design Tokens）：
- * 1. 默认亮色定义在 page 选择器上
- * 2. 系统暗色时通过 prefers-color-scheme 自动切换（H5 / 小程序 darkmode 均支持）
+/* 设计令牌：
+ * 1. 默认亮色定义在 page 上
+ * 2. 系统暗色由 prefers-color-scheme 自动切换（H5 和小程序 darkmode 都支持）
  * 3. 手动切换：AppProvider 根节点挂 .app-theme-light / .app-theme-dark，优先级高于系统
- * Wot UI 组件库自身的暗黑令牌（--wot-*）由 @wot-ui/ui 主题文件 + wd-config-provider 联动，见 App.vue。
+ * Wot UI 自己的 --wot-* 令牌由 @wot-ui/ui 主题文件 + wd-config-provider 联动，见 App.vue。
  */
 
 page {
@@ -20,7 +20,7 @@ page {
 }
 
 @mixin app-dark-vars {
-  /* 与 Wot UI 深色 --wot-primary-6 及 theme.json 的 dark.tabSelectedColor 保持一致 */
+  /* 和 Wot UI 深色 --wot-primary-6、theme.json 的 dark.tabSelectedColor 保持一致 */
   --app-primary: var(--wot-primary-6, #4480ff);
 
   --app-bg: #111214;
@@ -33,16 +33,16 @@ page {
   --app-border: #2c2d31;
 }
 
-/* 跟随系统：系统为暗色时自动生效 */
+/* 跟随系统：系统为暗色时生效 */
 @media (prefers-color-scheme: dark) {
   page {
     @include app-dark-vars;
-    /* page 本身不带 .wot-theme-dark，--wot-primary-6 仍为亮色，需直接取深色蓝 */
+    /* page 上没有 .wot-theme-dark 类，--wot-primary-6 还是亮色，只能直接取深色蓝 */
     --app-primary: var(--wot-blue-5, #4480ff);
   }
 }
 
-/* 手动切换覆盖层（AppProvider 挂载），与系统主题解耦 */
+/* 手动切换覆盖层（AppProvider 挂载），和系统主题无关 */
 .app-theme-dark {
   @include app-dark-vars;
 }

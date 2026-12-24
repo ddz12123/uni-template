@@ -1,6 +1,5 @@
 # EditorConfig: https://editorconfig.org
-# 统一不同编辑器 / IDE 的基础排版，与 Prettier 保持一致（2 空格缩进、LF、UTF-8）。
-# Prettier 会读取本文件的 end_of_line / indent_size 作为默认值，二者不冲突。
+# 统一不同编辑器的基础排版（2 空格缩进、LF、UTF-8）。
 root = true
 
 [*]

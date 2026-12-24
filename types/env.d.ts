@@ -1,16 +1,15 @@
 /**
- * 环境变量类型声明（对应根目录 .env / .env.development / .env.production）。
- * HBuilderX 的 vue3 工程基于 vite 编译，运行/发行时自动加载对应文件，
- * 业务代码统一通过 import.meta.env.VITE_XXX 访问。
+ * 环境变量类型（对应根目录的 .env / .env.development / .env.production）。
+ * HBuilderX 的 vue3 工程用 vite 编译，运行/发行会自动加载对应文件；代码里用 import.meta.env.VITE_XXX。
  */
 interface ImportMetaEnv {
-  /** 接口基础地址 */
+  /** 接口地址 */
   readonly VITE_APP_BASE_URL: string
-  /** 错误/日志上报地址（可选） */
+  /** 日志上报地址，可不填 */
   readonly VITE_REPORT_URL?: string
-  /** 静态资源公共前缀：本地 '/static'，生产为 CDN 地址（见 utils/static.ts） */
+  /** 静态资源前缀：本地 /static，生产 CDN（见 utils/static.ts） */
   readonly VITE_PUBLIC_PATH?: string
-  /** 以下为 Vite 内置，由构建工具注入 */
+  /** 下面几个是 Vite 内置的 */
   readonly DEV: boolean
   readonly PROD: boolean
   readonly MODE: string

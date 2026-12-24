@@ -1,13 +1,12 @@
 import { APP_VERSION } from '@/config'
 
 /**
- * 错误与日志上报：
- * - 开发环境 console 打印，生产包关闭（避免日志泄露与性能损耗），上报始终发送
- * - 网络发送带节流与并发上限：相同错误（类型+页面+信息）合并，同批次最多 20 条、队列最多 200 条、
- *   同时在途最多 2 个请求（避免占满微信小程序 10 并发上限影响业务请求）；上报延迟 ≤3 秒，后台行为不阻塞业务
- * - 发送失败按 3s/6s 指数退避重试，最多发送 3 次；4xx（408/429 除外）视为配置或鉴权错误直接丢弃，
- *   避免上报地址配错时在前后台无限循环请求
- * - 直连 uni.request，不走业务请求层，避免互相依赖
+ * 错误上报，直连 uni.request，不走请求层（避免互相依赖）。
+ * - 开发环境打印到控制台，生产不打印，上报照发
+ * - 相同错误（type + page + message）合并，带 repeatCount；每批最多 20 条，队列最多 200 条，
+ *   最多 2 个请求同时发（微信小程序总共才 10 个并发，别挤占业务）
+ * - 延迟 3 秒发，进后台前 flush
+ * - 失败按 3s / 6s 退避，最多发 3 次；4xx（408/429 除外）直接丢弃，免得上报地址配错时无限重试
  */
 
 export interface ReportPayload {
@@ -37,7 +36,7 @@ export function reportLog(
     version: APP_VERSION,
     ...payload,
   }
-  // 生产包关闭控制台打印，避免日志泄露与性能损耗；上报仍正常发送
+  // 生产不打日志，上报照常发
   if (import.meta.env.DEV) {
     console.warn('[reportLog]', entry)
   }
@@ -49,22 +48,22 @@ export function reportLog(
   enqueueReport(entry)
 }
 
-/* ------------------------------ 上报节流 ------------------------------ */
+// 上报节流
 
 const FLUSH_DELAY_MS = 3000
 const MAX_FLUSH_DELAY_MS = 30000
-/** 单条上报最多发送次数（含首次），失败后不再重试，避免无限循环 */
+// 单条最多发 3 次（含首次），失败就不再重试
 const MAX_ATTEMPTS = 3
 const MAX_PER_FLUSH = 20
 const MAX_QUEUE = 200
-/** 同时在途上报请求上限：微信小程序全局 wx.request 并发上限为 10，避免挤占业务请求 */
+// 同时在发的上报请求上限：微信小程序总共 10 个并发，留点给业务
 const MAX_CONCURRENT_REQUESTS = 2
 
 interface PendingReport {
   entry: ReportPayload
-  /** 相同错误在本次发送前又出现了几次 */
+  // 发送前又出现了几次
   count: number
-  /** 已发送次数（含首次），用于判断是否还能重试 */
+  // 已发次数（含首次）
   attempts: number
 }
 
@@ -83,7 +82,7 @@ function reportKey(entry: ReportPayload): string {
 function scheduleFlush(delay = FLUSH_DELAY_MS) {
   const dueAt = Date.now() + delay
   if (flushTimer) {
-    // 已有更晚的定时器时保留退避时间，避免新入队的错误把重试间隔缩短
+    // 已有更晚的定时器就不动，别把重试间隔缩短
     if (flushDueAt >= dueAt) {
       return
     }
@@ -97,7 +96,7 @@ function scheduleFlush(delay = FLUSH_DELAY_MS) {
   }, delay)
 }
 
-/** 相同错误合并为一条（extra.repeatCount 记次数），超限的按批次发，队列满了丢最旧的 */
+/** 相同错误合并成一条（extra.repeatCount 记次数）；队列满了丢最旧的 */
 function enqueueReport(entry: ReportPayload, count = 1, attempts = 0, delay = FLUSH_DELAY_MS) {
   const key = reportKey(entry)
   const hit = pendingReports.get(key)
@@ -117,12 +116,12 @@ function enqueueReport(entry: ReportPayload, count = 1, attempts = 0, delay = FL
   scheduleFlush(delay)
 }
 
-/** 408/429 虽属 4xx，但仍可能是临时问题，允许退避重试；其余 4xx 重试无意义 */
+/** 408/429 也算 4xx，但可能是临时的，允许重试；其它 4xx 重试没意义 */
 function isRetryableStatus(statusCode: number): boolean {
   return statusCode >= 500 || statusCode === 408 || statusCode === 429
 }
 
-/** 发送失败：按次数退避重试，达到上限或遇到不可重试状态码时丢弃 */
+/** 发送失败：没到次数就退避重试，到了或状态码不该重试就丢掉 */
 function handleSendFailure(
   entry: ReportPayload,
   count: number,
@@ -179,7 +178,7 @@ function pumpSendQueue(url: string) {
           if (droppedForItem > 0) {
             droppedInFlight = false
           }
-          // 网络失败可能是临时抖动，按退避策略重试，超过上限后丢弃。
+          // 网络错误可能是抖动，按退避重试，超次数丢弃
           handleSendFailure(item.entry, item.count, item.attempts)
         },
         complete: () => {
@@ -223,7 +222,7 @@ function flushReports() {
   }
 }
 
-/** 立即发送当前队列，通常在应用进入后台前调用。 */
+/** 立刻发完当前队列，进后台前调用 */
 export function flushReportQueue() {
   if (flushTimer) {
     clearTimeout(flushTimer)
@@ -234,29 +233,28 @@ export function flushReportQueue() {
 }
 
 /**
- * 把未处理的 Promise 拒绝原因转成可读文本。
- * 小程序端 uni API 调用失败时 reject 的是普通对象（如 { errMsg: 'setTabBarStyle:fail ...' }），
- * 直接 String() 只会得到 [object Object]，因此对象按 JSON 序列化、原始值才用 String()。
+ * 把 Promise 拒绝原因转成文字。小程序里 uni API 失败 reject 的是普通对象（{ errMsg: '...' }），
+ * 直接 String() 会得到 [object Object]，所以对象先 JSON.stringify。
  */
 function formatRejectionReason(reason: unknown): string {
   if (reason instanceof Error) {
     return reason.stack || reason.message
   }
-  // 原始值直接转字符串（JSON 会给字符串多包一层引号）
+  // 原始值直接转字符串，JSON.stringify 会给字符串多包一层引号
   if (reason === null || typeof reason !== 'object') {
     return String(reason)
   }
   try {
-    // JSON.stringify 对 undefined / 函数返回 undefined，此处 reason 是对象，仅做类型兜底
+    // 对象正常都能序列化，这里只是兜底
     const text: string | undefined = JSON.stringify(reason)
     return text ?? String(reason)
   } catch {
-    // 循环引用等无法序列化的对象退回 String()
+    // 循环引用之类序列化不了就退回 String()
     return String(reason)
   }
 }
 
-/** 注册全局未捕获异常监听；App 级 onError 在 App.vue 中通过 onError 钩子捕获 */
+/** 监听未捕获的 Promise 异常；App 级 onError 在 App.vue 里注册 */
 export function initErrorReport() {
   try {
     uni.onUnhandledRejection?.(((res: { reason?: unknown }) => {

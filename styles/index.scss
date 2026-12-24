@@ -1,17 +1,16 @@
-/* 全局样式入口：由 App.vue 引入一次，全端生效 */
-// 用相对路径直引组件库主题，避免 HBuilderX 自带 Sass 编译器解析 `@` / `~` 别名失败。
-// 升级组件库后若资源路径变化，只需同步这一处。
+/* 全局样式入口，App.vue 引一次，全端生效 */
+// 用相对路径引组件库主题，HBuilderX 自带的 Sass 不认 @ / ~ 别名；升级组件库后这里跟着改
 @use '../node_modules/@wot-ui/ui/styles/theme/index.scss' as *;
 @use './tokens.scss';
 
-/* 页面基础样式：所有页面共享 */
+/* 页面基础样式 */
 page {
   background-color: var(--app-bg);
   color: var(--app-text-1);
   font-size: 28rpx;
 }
 
-/* 底部安全区适配（tabbar 页面、底部操作栏） */
+/* 底部安全区（tabbar 页、底部操作栏） */
 .app-safe-bottom {
   padding-bottom: constant(safe-area-inset-bottom);
   padding-bottom: env(safe-area-inset-bottom);

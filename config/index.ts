@@ -1,32 +1,29 @@
-/** 全局配置常量 */
+/** 全局常量 */
 
 import manifest from '@/manifest.json'
 
 const manifestMeta = manifest as { name?: string; versionName?: string }
 
-/** 应用名称唯一来源：manifest.json 的 name */
+/** 应用名，取 manifest.json 的 name */
 export const APP_NAME = manifestMeta.name ?? 'uni-app'
 
-/** 后端统一响应成功码（按你们的接口约定修改） */
+/** 后端成功码（按实际接口约定修改） */
 export const SUCCESS_CODE = 0
 
-/** 未授权状态码（HTTP 或业务 code 均按此处理） */
+/** 未授权码，HTTP 和业务 code 都按它处理 */
 export const UNAUTHORIZED_CODE = 401
 
-/**
- * 当前应用版本号：直接取 manifest.json 的 versionName，单数据源，
- * 避免与 config 硬编码两处维护漂移。
- */
+/** 版本号，取 manifest.json 的 versionName，不在代码里另写一份 */
 export const APP_VERSION: string = manifestMeta.versionName ?? '1.0.0'
 
-/** 请求超时时间（ms） */
+/** 请求超时（ms） */
 export const REQUEST_TIMEOUT = 15000
 
-/** 文件上传超时时间（ms） */
+/** 上传超时（ms） */
 export const UPLOAD_TIMEOUT = 60000
 
-/** 刷新 token 接口（按你们的接口约定修改） */
-export const REFRESH_TOKEN_URL = '/auth/refresh-token'
+/** 刷新 token 接口；项目没有这个接口就留空，401 直接按登录过期处理 */
+export const REFRESH_TOKEN_URL = ''
 
-/** 登录页路径（forceLogout 跳转目标） */
+/** 登录页路径，forceLogout 跳这里 */
 export const LOGIN_PATH = '/pages/login/login'

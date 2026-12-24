@@ -11,10 +11,8 @@ export interface UserInfo {
   mobile?: string
 }
 
-/**
- * 登录态容器：token 在 auth storage 中持久化，这里只保留响应式镜像；userInfo 由 Pinia 持久化。
- * 登录接口接入后，在登录逻辑中调用 setToken 保存令牌、维护 userInfo 即可。
- */
+// 登录态。token 存在 auth storage，这里只是响应式镜像；userInfo 由 pinia 持久化。
+// 接入登录接口后，登录成功调 setToken 再写 userInfo。
 export const useUserStore = defineStore(
   'user',
   () => {
@@ -26,10 +24,10 @@ export const useUserStore = defineStore(
 
     function setToken(newToken: string, newRefreshToken?: string) {
       token.value = newToken
-      // 未返回 refreshToken 时同步清空镜像，与 saveTokens 的持久化语义保持一致
+      // 没给 refreshToken 时镜像也清空，和 saveTokens 保持一致
       refreshToken.value = newRefreshToken ?? ''
       saveTokens(newToken, newRefreshToken)
-      // 登录成功：取消 401 后挂起的“回登录页”跳转
+      // 登录成功，取消 401 挂着的跳转
       clearPendingLogout()
     }
 
@@ -37,13 +35,12 @@ export const useUserStore = defineStore(
       token.value = ''
       refreshToken.value = ''
       userInfo.value = null
-      // 清空响应式登录态，磁盘侧 token 也一并清理，
-      // 避免只调 reset() 时 uni storage 里残留旧 token。
-      // 注意：不要在这里取消挂起的登出跳转——forceLogout 会先 emit logout 再设置定时器。
+      // 磁盘上的 token 也一起清掉，只调 reset() 也不会留旧 token。
+      // 这里别取消登出跳转：forceLogout 会先 emit logout 再设定时器，取消了就跳不过去。
       clearTokens()
     }
 
-    /** 退出登录：清空 store 与 token 缓存，并取消可能挂起的 401 强制跳转 */
+    /** 退出登录，顺便取消可能挂着的 401 跳转 */
     function logout() {
       clearPendingLogout()
       reset()
@@ -67,9 +64,9 @@ export const useUserStore = defineStore(
 )
 
 /**
- * 请求层事件与 store 的同步桥（模块级只注册一次）：
- * 此前写在 setup 内会导致每次 useUserStore() 都重复 uni.$on。
- * handler 内按需取当前 store 实例；只移除本模块自己的 handler，避免清空其他模块的同名事件。
+ * 请求层事件和 store 的同步，模块加载时注册一次。
+ * 以前写在 setup 里，每次 useUserStore() 都会重复 uni.$on；
+ * 只 off 自己的 handler，别把别的模块的同名监听清掉。
  */
 function handleTokenRefreshed(payload: unknown) {
   const data = payload as { token: string; refreshToken?: string }

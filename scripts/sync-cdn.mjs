@@ -1,18 +1,10 @@
 /**
  * 按环境把 VITE_PUBLIC_PATH 同步到 uni.scss 的 $cdn。
- *
- * 用法：
- *   npm run sync:cdn:dev     // 读取 .env.development
- *   npm run sync:cdn:prod    // 读取 .env.production
- *   npm run sync:cdn -- staging
- *
- * 为什么写 uni.scss：HBuilderX 会把 uni.scss 原样注入每个页面的 SCSS 编译单元，
- * $cdn 必须直接定义在 uni.scss 里；在 uni.scss 中用相对路径 @use 其他文件时，
- * 路径会按页面目录解析，页面级 SCSS 会找不到文件。
- *
- * 环境文件优先级（与 Vite 一致）：
- * .env.<mode>.local > .env.<mode> > .env.local > .env
- * 以上都没有 VITE_PUBLIC_PATH 时回退 .env.example（方便新克隆项目先跑通）。
+ * 用法：npm run sync:cdn:dev / sync:cdn:prod / sync:cdn -- staging
+ * 必须写 uni.scss：它会被 HBuilderX 原样注入每个页面的 SCSS 编译单元，
+ * 在里面相对路径 @use 别的文件会按页面目录解析，找不到。
+ * env 查找顺序同 Vite：.env.<mode>.local > .env.<mode> > .env.local > .env，
+ * 都没有 VITE_PUBLIC_PATH 时回退 .env.example（production 不回落，直接报错）。
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
@@ -39,7 +31,7 @@ if (!/^[a-z0-9][a-z0-9-]*$/i.test(mode)) {
   process.exit(1)
 }
 
-/** 解析 env 行值：支持单/双引号包裹（忽略闭合引号后的行尾 # 注释），未加引号时剥离行尾 # 注释 */
+/** 解析 env 值：支持单/双引号，去掉行尾 # 注释 */
 function parseEnvValue(raw) {
   const trimmed = raw.trim()
   if (!trimmed) {
@@ -56,7 +48,7 @@ function parseEnvValue(raw) {
   return trimmed.replace(/\s+#.*$/, '').trim()
 }
 
-/** 读取指定 env 文件中的 key（容忍 `KEY = 'value'` 的空格、引号与行尾注释写法） */
+/** 读 env 文件里的 key，容忍 KEY = 'value' 这种空格、引号和行尾注释 */
 function readEnvKey(file, key) {
   if (!existsSync(file)) {
     return null
@@ -106,7 +98,7 @@ if (!value) {
   process.exit(1)
 }
 
-/** 本地前缀保留前导 /；完整 CDN URL 保留协议，统一去掉尾部 / */
+/** 本地前缀补前导 /，CDN URL 保留协议，统一去尾部 / */
 function normalizeValue(input) {
   const trimmed = input.trim().replace(/^['"]|['"]$/g, '')
   if (/^https?:\/\//i.test(trimmed)) {

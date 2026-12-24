@@ -20,11 +20,11 @@ const nativeThemes = themeConfig as Record<'light' | 'dark', NativeThemeConfig>
 export const useAppStore = defineStore(
   'app',
   () => {
-    /** 用户设置的主题模式（跟随系统/浅色/深色） */
+    /** 主题模式：跟随系统 / 亮 / 暗 */
     const theme = ref<ThemeMode>('auto')
-    /** 系统当前主题（由系统监听更新） */
+    /** 系统当前主题，监听更新 */
     const systemTheme = ref<'light' | 'dark'>('light')
-    /** 状态栏高度，用于自定义导航等场景 */
+    /** 状态栏高度，自定义导航用 */
     const statusBarHeight = ref(0)
 
     const resolvedTheme = computed<'light' | 'dark'>(() =>
@@ -38,15 +38,14 @@ export const useAppStore = defineStore(
           backgroundColor: currentTheme.bgColor,
           backgroundColorTop: currentTheme.bgColor,
           backgroundColorBottom: currentTheme.bgColor,
-          // 失败静默：不传回调时 uni API 返回 Promise，页面未就绪等异步失败 try/catch 捕获不到，
-          // 会变成未处理的拒绝并被上报成错误
+          // 不传 fail 时异步失败会变成未处理的拒绝并被上报，try/catch 拦不住
           fail: () => {},
         })
       } catch {
-        // 当前平台不支持动态背景色时忽略
+        // 平台不支持动态背景色，忽略
       }
       // #ifdef H5
-      // H5 没有原生窗口，直接同步文档背景，避免手动主题与系统主题相反时露出系统底色
+      // H5 没有原生窗口，直接改 document 背景，手动主题和系统相反时不露系统底色
       if (typeof document !== 'undefined') {
         document.documentElement.style.backgroundColor = currentTheme.bgColor
         if (document.body) {
@@ -62,24 +61,24 @@ export const useAppStore = defineStore(
         uni.setNavigationBarColor?.({
           frontColor: currentTheme.navTxtStyle === 'white' ? '#ffffff' : '#000000',
           backgroundColor: currentTheme.navBgColor,
-          // 异步失败静默，原因见 applyBackgroundColor
+          // 异步失败静默，原因同 applyBackgroundColor
           fail: () => {},
         })
       } catch {
-        // 当前平台没有原生导航栏时忽略
+        // 平台没有原生导航栏，忽略
       }
       try {
         uni.setTabBarStyle?.({
           color: currentTheme.tabColor,
           selectedColor: currentTheme.tabSelectedColor,
           backgroundColor: currentTheme.tabBgColor,
-          // 边框颜色同样以 theme.json 为唯一来源，与 pages.json 的 @tabBorderStyle 保持一致
+          // borderStyle 也从 theme.json 取，和 pages.json 的 @tabBorderStyle 一致
           borderStyle: currentTheme.tabBorderStyle,
-          // 异步失败静默，原因见 applyBackgroundColor；该接口在非 tabBar 页面调用必然失败
+          // 非 tabBar 页面调用必然失败；异步失败静默，原因同 applyBackgroundColor
           fail: () => {},
         })
       } catch {
-        // 当前平台没有 TabBar 时忽略
+        // 平台没有 TabBar，忽略
       }
       applyBackgroundColor()
     }
@@ -89,7 +88,7 @@ export const useAppStore = defineStore(
       applyNativeTheme()
     }
 
-    /** App 启动时调用：读取系统信息并注册主题变化监听 */
+    /** App 启动时调用：读系统主题并监听变化 */
     function initTheme() {
       try {
         statusBarHeight.value = uni.getWindowInfo()?.statusBarHeight ?? 0
@@ -98,8 +97,7 @@ export const useAppStore = defineStore(
       }
 
       // #ifdef H5
-      // H5 系统主题用 usePreferredDark（内部已处理 matchMedia 监听与旧浏览器兼容，
-      // 替代之前手写的 matchMedia + addEventListener/addListener）。
+      // H5 用 usePreferredDark，里面已经处理了 matchMedia 监听和旧浏览器兼容
       {
         const prefersDark = usePreferredDark()
         const applySystemTheme = (value: boolean) => {
@@ -118,7 +116,7 @@ export const useAppStore = defineStore(
           systemTheme.value = baseInfo.theme
         }
       } catch {
-        // 低版本基础库可能取不到，保留默认值 light
+        // 低版本可能取不到，保持默认 light
       }
       try {
         uni.onThemeChange?.((res) => {
@@ -128,7 +126,7 @@ export const useAppStore = defineStore(
           }
         })
       } catch {
-        // 部分平台不支持主题监听，忽略
+        // 有的平台不支持主题监听，忽略
       }
       // #endif
 

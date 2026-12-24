@@ -2,10 +2,9 @@ import { t } from '@/locale'
 import { reportLog } from './report'
 
 /**
- * 小程序版本更新检查（App 冷启动时调一次即可）。
- * - 有新版本：新包下载就绪后弹窗提示用户重启生效（用户取消则下次冷启动再提示，微信会自动应用）
- * - 下载失败：上报 + 轻提示，不阻塞使用
- * - 非小程序端（H5 等无此概念）直接跳过
+ * 小程序版本更新检查，App 启动时调一次。
+ * 有新包就绪后弹窗提示重启（用户取消就下次冷启动再提示，微信也会自动应用）；
+ * 下载失败上报并轻提示，不影响使用；非小程序端直接跳过。
  */
 export function checkMiniProgramUpdate(): void {
   // #ifdef MP
@@ -15,7 +14,7 @@ export function checkMiniProgramUpdate(): void {
       return
     }
     manager.onCheckForUpdate?.(() => {
-      // 有无更新都无需处理：有则等 onUpdateReady，无则静默
+      // 有没有更新都不处理，有的话等 onUpdateReady
     })
     manager.onUpdateReady?.(() => {
       uni.showModal({
@@ -35,7 +34,7 @@ export function checkMiniProgramUpdate(): void {
       uni.showToast({ title: t('update.failed'), icon: 'none' })
     })
   } catch {
-    // 低版本基础库可能不支持，忽略
+    // 低版本没有这个 API，忽略
   }
   // #endif
 }
