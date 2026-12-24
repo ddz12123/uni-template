@@ -20,7 +20,7 @@ HBuilderX 原生 uni-app 项目（Vue3 + TS + Pinia + Wot UI v2 + SCSS），页�
 
 ```
 components/AppProvider.vue   页面根容器：Wot UI 暗黑模式 + 页面主题变量联动
-config/index.ts              应用名/版本号（取 manifest）、成功码、超时、刷新接口、登录页
+config/index.ts              应用名/版本号（取 manifest）、成功码、未授权码、超时、登录页
 locale/                      语言包 + i18n 实例 / t / setLocale / 导航栏兜底
 pages/                       首页 / 我的 + login（401 跳转目标，redirect 回原页）
 scripts/sync-cdn.mjs         把 .env.<mode> 的 VITE_PUBLIC_PATH 同步到 uni.scss 的 $cdn
@@ -28,8 +28,8 @@ store/                       pinia 持久化；user（登录态）/ app（主题
 styles/                      tokens.scss 设计令牌 / index.scss 全局样式
 types/                       @dcloudio/types 之外的编辑器声明与 shims
 uni.scss                     官方 $uni-* 变量 + $cdn（由 sync:cdn:* 维护）
-utils/request/               index 入口 / execute 核心 / session 401 与登出 / transport 底层 / loading / types / errors
-utils/                       auth / storage / static / report / update / share / 工具函数
+utils/request.ts             请求与上传封装（鉴权、解包、loading、错误提示、401 跳转）
+utils/                       storage / static / report / update / share / 工具函数（基于 @vueuse/core）
 ```
 
 ## 开发约定
@@ -40,30 +40,30 @@ utils/                       auth / storage / static / report / update / share /
 import { http } from '@/utils/request'
 
 const data = await http.get<UserInfo>('/user/info', { id: 1 })
-await http.post('/demo/form', data, { custom: { loading: true } }) // loading / silent / skipAuth
+await http.post('/demo/form', data, { loading: true }) // 扁平开关：loading / silent / skipAuth / raw / onTask
 await http.upload<{ url: string }>('/file/upload', tempFilePath, { onProgress: (res) => {} })
 ```
 
-- 直接返回业务 `data`，失败抛 `ApiError` 并统一弹 toast（`custom.silent: true` 关闭）。
-- 仅当 `code` 为数字且带 `msg` 或 `data` 时按统一响应结构解析（`isApiEnvelope`，在 `utils/request/types.ts`）。
-- 自动注入 token；公开接口用 `custom.skipAuth` 跳过 token 和 401 刷新。
-- 401 时只有 `config/index.ts` 的 `REFRESH_TOKEN_URL` 有值且存了 `refreshToken` 才刷新并重放原请求；否则直接按登录过期清登录态、`reLaunch` 登录页（带 `redirect`）。项目没有刷新接口就保持 `REFRESH_TOKEN_URL = ''`。
-- 成功码 / 超时改 `config/index.ts`；响应结构改 `utils/request/types.ts` 的 `isApiEnvelope`。
-- `http.upload` 复用 baseURL / token / loading / 401 重放 / 60s 超时，`onTask` 可拿 `UploadTask` 取消（取消不弹 toast）。
+- 默认按 `{ code, msg/message, data }` 信封解包并返回业务 `data`；第三方/裸数据接口传 `raw: true`。
+- 失败抛 `ApiError`（保留 `code` / `statusCode` / `data`）并统一弹 toast（`silent: true` 关闭；取消请求不弹 toast）。
+- `GET` / `DELETE` 自动过滤值为 `undefined` 的查询参数；普通请求和上传均支持 `onTask` 拿 task 调用 `abort()` 取消，并透传 `dataType` / `responseType`。
+- 自动注入 `useUserStore` 的 `Authorization: Bearer <token>`；登录或公开接口传 `skipAuth: true`。
+- HTTP 401 或业务 `UNAUTHORIZED_CODE` 会调用 `useUserStore().logout()`，并发 401 去重提示并 `reLaunch` 到 `LOGIN_PATH`（带 `redirect`）。
+- 成功码 / 未授权码 / 超时 / 登录页路径改 `config/index.ts`。
 
 ### 登录态
 
-登录接入：调登录接口 → `useUserStore().setToken(token, refreshToken?)` → 写 `userInfo` → `uni.reLaunch({ url: redirect || '/pages/index/index' })`。
+登录接入：调登录接口 → `useUserStore().setToken(token)` → `useUserStore().setUserInfo(userInfo)` → `uni.reLaunch({ url: redirect || '/pages/index/index' })`。
 
-- token 由 `utils/auth.ts` 持久化，Pinia 只是响应式镜像；Pinia 只持久化 `userInfo`。
-- 不传 `refreshToken` 会清掉旧值；退出用 `useUserStore().logout()`，别用 `reset()` 替代。
+- `token` 与 `userInfo` 均由 Pinia 单一数据源管理并持久化，不再维护 `utils/auth.ts` 镜像与事件总线。
+- 退出登录调用 `useUserStore().logout()`。
 
 ### 分享、主题与启动
 
 - 全局分享由 `main.ts` 的 `app.mixin(shareMixin)` 接入（见 `utils/share.ts`）；单页定制用 options 写法的 `onShareAppMessage`，不要用 setup 版本（dcloudio/uni-app#3084）。
 - `uni.scss` 放编译期 `$app-*`，`styles/tokens.scss` 放运行时 `--app-*`；`theme.json` 配原生导航栏 / tabBar / 窗口背景色，`darkmode` / `themeLocation` 必须写在 `manifest.json -> mp-weixin`，以产物 `app.json` 出现 `"darkmode": true` 为准。
-- `AppProvider` 的 `wd-config-provider` 联动组件暗黑；`useAppStore().setTheme()` 和页面显示时同步原生主题。
-- `App.onLaunch` 做版本更新（`checkMiniProgramUpdate`）、错误上报（`reportLog`）、主题 / 语言初始化；`onPageNotFound` 上报后回首页。
+- `AppProvider` 的 `wd-config-provider` 联动组件暗黑；`useAppStore().setTheme()` 和页面显示时同步原生主题（H5 端通过 `@vueuse/core` 的 `usePreferredDark` 监听系统深色模式；跨端公共工具 `utils/index.ts` 仅使用无 DOM 依赖的 shared 层函数）。
+- `App.onLaunch` 做版本更新（`checkMiniProgramUpdate`）、轻量错误上报监听（`initErrorReport`，3 秒同错去重，默认留空不发送）、主题 / 语言初始化；`onPageNotFound` 上报后回首页。
 - 应用名唯一来源是 `manifest.json` 的 `name`。
 
 ### 环境变量与 CDN

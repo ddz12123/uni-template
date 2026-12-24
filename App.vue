@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { onError, onHide, onLaunch, onPageNotFound, onShow } from '@dcloudio/uni-app'
+import { onError, onLaunch, onPageNotFound, onShow } from '@dcloudio/uni-app'
 import { restoreUniLocale, syncNativeLocale } from '@/locale'
 import { useAppStore } from '@/store/modules/app'
-import { flushReportQueue, initErrorReport, reportLog } from '@/utils/report'
+import { initErrorReport, reportLog } from '@/utils/report'
 import { checkMiniProgramUpdate } from '@/utils/update'
 
 // 用 uni-app 的 onError，和小程序 App.onError 时机一样；
@@ -38,10 +38,6 @@ onShow(() => {
   // onLaunch 早期 tabBar 可能还没就绪，回前台再同步一次
   useAppStore().applyNativeTheme()
   syncNativeLocale()
-})
-
-onHide(() => {
-  flushReportQueue()
 })
 </script>
 

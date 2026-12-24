@@ -8,7 +8,6 @@
   "request.failed": "请求失败",
   "request.aborted": "请求已取消",
   "request.authExpired": "登录已过期，请重新登录",
-  "request.refreshFailed": "登录态刷新失败",
   "update.title": "发现新版本",
   "update.content": "新版本已下载完成，是否立即重启应用？",
   "update.confirm": "立即重启",

@@ -1,4 +1,4 @@
-// 常用工具（基于 @vueuse/core）。只引 shared 层的函数，小程序没有 DOM；带 window / document 的 core 函数别往里加。
+// 常用工具（基于 @vueuse/core）。只引 shared 层的无 DOM 函数，小程序没有 DOM；带 window / document 的 core 函数别往里加。
 import { useDebounceFn, useThrottleFn, formatDate as vueUseFormatDate } from '@vueuse/core'
 
 /** 日期格式化，模板占位符 YYYY MM DD HH mm ss。iOS 的 JSC 不认 'YYYY-MM-DD HH:mm:ss'，先把 - 换成 / 再解析；非法输入返回 '' */

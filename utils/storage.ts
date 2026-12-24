@@ -48,8 +48,8 @@ export function removeCache(key: string): void {
   }
 }
 
-/** 清除本模块管理的 app:cache: 键，默认留着 token、refresh-token、locale；pinia 持久化的数据不归这里管 @param keepKeys 业务 key 名，不带 app:cache: 前缀 */
-export function clearCache(keepKeys: string[] = ['token', 'refresh-token', 'locale']) {
+/** 清除本模块管理的 app:cache: 键，默认保留 locale；token 与 userInfo 由 Pinia 持久化管理 @param keepKeys 业务 key 名，不带 app:cache: 前缀 */
+export function clearCache(keepKeys: string[] = ['locale']) {
   try {
     const { keys } = uni.getStorageInfoSync()
     keys.forEach((key) => {

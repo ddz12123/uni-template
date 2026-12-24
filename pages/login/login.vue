@@ -1,9 +1,24 @@
 <script setup lang="ts">
+import { onLoad } from '@dcloudio/uni-app'
+import { ref } from 'vue'
 import AppProvider from '@/components/AppProvider.vue'
 import { useLocaleNavBar } from '@/locale'
 
 // 小程序 %login.title% 只在编译期替换，运行时切语言不会自动更新，这里补一下
 useLocaleNavBar('login.title')
+
+const redirectUrl = ref('/pages/index/index')
+
+onLoad((query) => {
+  if (typeof query?.redirect === 'string' && query.redirect) {
+    redirectUrl.value = decodeURIComponent(query.redirect)
+  }
+})
+
+// 登录接入示例：
+// userStore.setToken(token)
+// userStore.setUserInfo(userInfo)
+// uni.reLaunch({ url: redirectUrl.value })
 </script>
 
 <template>

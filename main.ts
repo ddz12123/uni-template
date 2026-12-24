@@ -3,7 +3,6 @@ import App from './App.vue'
 import { i18n } from './locale'
 import { pinia } from './store'
 import { useAppStore } from './store/modules/app'
-import { useUserStore } from './store/modules/user'
 import { reportLog } from './utils/report'
 import { shareMixin } from './utils/share'
 
@@ -33,8 +32,6 @@ export function createApp() {
     },
   })
   app.use(pinia)
-  // 提前建好 user store，请求层强制登出时要能清持久化的 userInfo
-  useUserStore(pinia)
   // 模板用 $t，setup 用 useI18n，其它地方用 @/locale 的 t，切换用 setLocale
   app.use(i18n)
   return {

@@ -8,7 +8,6 @@
   "request.failed": "Request failed",
   "request.aborted": "Request canceled",
   "request.authExpired": "Your session has expired. Please sign in again.",
-  "request.refreshFailed": "Unable to refresh your session.",
   "update.title": "Update available",
   "update.content": "The new version is ready. Restart the app now?",
   "update.confirm": "Restart now",

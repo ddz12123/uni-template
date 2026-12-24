@@ -1,6 +1,9 @@
+// #ifdef H5
 import { usePreferredDark } from '@vueuse/core'
+import { watch } from 'vue'
+// #endif
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import themeConfig from '@/theme.json'
 
 export type ThemeMode = 'light' | 'dark' | 'auto'
@@ -97,7 +100,7 @@ export const useAppStore = defineStore(
       }
 
       // #ifdef H5
-      // H5 用 usePreferredDark，里面已经处理了 matchMedia 监听和旧浏览器兼容
+      // H5 用 usePreferredDark，内部已处理 matchMedia 监听与旧浏览器兼容
       {
         const prefersDark = usePreferredDark()
         const applySystemTheme = (value: boolean) => {
